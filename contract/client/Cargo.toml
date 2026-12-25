@@ -1,0 +1,12 @@
+[package]
+name = "aether_blade_client"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.91"
+
+[dependencies]
+sails-rs = "1.0.0"
+
+[build-dependencies]
+aether_blade_app = { path = "../app" }
+sails-rs = { version = "1.0.0", features = ["build"] }

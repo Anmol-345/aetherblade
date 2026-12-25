@@ -1,0 +1,22 @@
+[workspace]
+members = ["app", "client"]
+resolver = "3"
+
+[package]
+name = "aether_blade_contract"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.91"
+
+[dependencies]
+aether_blade_app = { path = "app" }
+
+[build-dependencies]
+aether_blade_app = { path = "app" }
+sails-rs = { version = "1.0.0", features = ["build"] }
+
+[dev-dependencies]
+aether_blade_client = { path = "client" }
+futures = "0.3"
+sails-rs = { version = "1.0.0", features = ["gtest"] }
+tokio = { version = "1", features = ["rt", "macros"] }

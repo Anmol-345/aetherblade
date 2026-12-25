@@ -1,0 +1,23 @@
+# Dependencies
+node_modules/
+contract/target/
+
+# Next.js build & caches
+.next/
+out/
+
+# Environment & secrets (NEVER commit seeds/keys)
+.env
+.env.*
+!.env.example
+
+# Local runtime data, logs & build artifacts
+.data/
+tsconfig.tsbuildinfo
+npm-debug.log*
+/contract/.binpath
+
+# Unused / duplicate source assets outside Next.js public/
+/assets/
+/public/stitch/
+*.zip

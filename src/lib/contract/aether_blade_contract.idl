@@ -1,0 +1,171 @@
+
+!@sails: 1.0.1
+
+service AetherBlade@0x48c1b549db18764d {
+    events {
+        ContractPaused,
+        ContractUnpaused,
+        OperatorUpdated {
+            operator: ActorId,
+        },
+        PlayerRegistered {
+            player: ActorId,
+            name: String,
+        },
+        RunSubmitted {
+            player: ActorId,
+            name: String,
+            session_id: String,
+            affinity: Affinity,
+            distance_m: u32,
+            wave: u32,
+            rank: Rank,
+            duration_ms: u64,
+            biome_reached: u8,
+            kills_by_type: KillsByType,
+            spells_cast_by_type: SpellsCastByType,
+            max_kick_combo: u8,
+            damage_taken: u32,
+            death_cause: String,
+            event_log_hash: [u8; 32],
+            submitted_at: u64,
+        },
+    }
+    functions {
+        @query
+        GetGlobalStats(offset: u32, limit: u32) -> GlobalStatsPage;
+        @query
+        GetLeaderboard(affinity: Option<Affinity>, offset: u32, limit: u32) -> LeaderboardPage;
+        @query
+        GetPlayer(player: ActorId) -> Option<PlayerProfile>;
+        @query
+        GetPlayerRuns(player: ActorId, offset: u32, limit: u32) -> PlayerRunsPage;
+        Pause() throws ContractError;
+        Register(player: ActorId) -> PlayerProfile throws ContractError;
+        SetOperator(new_operator: ActorId) throws ContractError;
+        SubmitRun(player: ActorId, session_id: String, run_data: RunInput) -> RunRecord throws ContractError;
+        Unpause() throws ContractError;
+    }
+    types {
+        enum Affinity {
+            Fire,
+            Ice,
+            Earth,
+            Wind,
+        }
+        enum ContractError {
+            Unauthorized,
+            Paused,
+            AlreadyRegistered,
+            PlayerNotRegistered,
+            DuplicateSessionId,
+            InvalidInput,
+            CapacityExceeded,
+        }
+        struct GlobalRunSummary {
+            player: ActorId,
+            name: String,
+            run: RunRecord,
+        }
+        struct GlobalStatsPage {
+            total_players: u32,
+            total_runs: u64,
+            total_kills: u64,
+            best_distance: u32,
+            top_player_name: Option<String>,
+            paused: bool,
+            admin: ActorId,
+            operator: ActorId,
+            recent_runs: [GlobalRunSummary],
+            total_recent: u32,
+        }
+        struct KillsByType {
+            beetle: u32,
+            wasp: u32,
+            wizard: u32,
+            golem: u32,
+        }
+        struct LeaderboardEntry {
+            player: ActorId,
+            name: String,
+            affinity: Affinity,
+            distance_m: u32,
+            wave: u32,
+            rank: Rank,
+            submitted_at: u64,
+            seq: u64,
+        }
+        struct LeaderboardPage {
+            entries: [LeaderboardEntry],
+            total: u32,
+        }
+        struct PlayerProfile {
+            player: ActorId,
+            name: String,
+            total_runs: u32,
+            best_distance: u32,
+            best_wave: u32,
+            total_kills: u32,
+            favorite_affinity: Affinity,
+            registered_at: u64,
+        }
+        struct PlayerRunsPage {
+            runs: [RunRecord],
+            total: u32,
+        }
+        enum Rank {
+            StreetRunner,
+            AetherAdept,
+            BladeMaster,
+            CyberLegend,
+        }
+        struct RunInput {
+            affinity: Affinity,
+            distance_m: u32,
+            wave: u32,
+            rank: Rank,
+            duration_ms: u64,
+            biome_reached: u8,
+            kills_by_type: KillsByType,
+            spells_cast_by_type: SpellsCastByType,
+            max_kick_combo: u8,
+            damage_taken: u32,
+            death_cause: String,
+            event_log_hash: [u8; 32],
+        }
+        struct RunRecord {
+            session_id: String,
+            affinity: Affinity,
+            distance_m: u32,
+            wave: u32,
+            rank: Rank,
+            duration_ms: u64,
+            biome_reached: u8,
+            kills_by_type: KillsByType,
+            spells_cast_by_type: SpellsCastByType,
+            max_kick_combo: u8,
+            damage_taken: u32,
+            death_cause: String,
+            event_log_hash: [u8; 32],
+            submitted_at: u64,
+            seq: u64,
+        }
+        struct SpellsCastByType {
+            fire: u32,
+            ice: u32,
+            earth: u32,
+            wind: u32,
+            volt: u32,
+            cryo: u32,
+        }
+    }
+}
+
+program AetherBladeContract {
+    constructors {
+        New(operator: ActorId);
+    }
+    services {
+        AetherBlade@0x48c1b549db18764d,
+    }
+}
