@@ -11,7 +11,7 @@ import { DebugOverlay } from '../ui/DebugOverlay.js';
 import { drawPanelBox, createCyberButton } from '../ui/UITheme.js';
 import { SoundEngine, initAudioSettings, saveAudioSettings } from '../audio/SoundEngine.js';
 import { BIOMES } from '../art/WorldArt.js';
-import { emitGameEvent, getRankForDistance, hashEventLog } from '../bridge.ts';
+import { emitGameEvent, getRankForDistance, hashEventLog, hashEventLogSync } from '../bridge.ts';
 
 export class GameScene extends Phaser.Scene {
   constructor() { super('Game'); }
@@ -346,7 +346,8 @@ export class GameScene extends Phaser.Scene {
       }
     };
     document.addEventListener('visibilitychange', this._onVisibilityChange);
-    this.events.once('shutdown', () => {
+    const onTeardown = () => {
+      this._emitExitRunIfNeeded('player_exit');
       if (this._onVisibilityChange) {
         document.removeEventListener('visibilitychange', this._onVisibilityChange);
         this._onVisibilityChange = null;
@@ -355,7 +356,9 @@ export class GameScene extends Phaser.Scene {
         this.debugOverlay.destroy();
         this.debugOverlay = null;
       }
-    });
+    };
+    this.events.once('shutdown', onTeardown);
+    this.events.once('destroy', onTeardown);
   }
 
   _createTile(worldX, centerY, index, totalLen, tint = null) {
@@ -556,6 +559,7 @@ export class GameScene extends Phaser.Scene {
           onClick: () => {
             SoundEngine.sfx('click');
             SoundEngine.stopMusic();
+            this._emitExitRunIfNeeded('player_exit');
             this.scene.start('Menu', { affinity: this.affinity });
           },
         });
@@ -1515,6 +1519,19 @@ export class GameScene extends Phaser.Scene {
     if (this.hp <= 0) this.triggerGameOver();
   }
 
+  _emitExitRunIfNeeded(cause = 'player_exit') {
+    if (this._runEndedEmitted || this.gameOver) return;
+    if (this.runElapsedMs < 1000 && Math.floor(this.distance) < 5) return;
+    this._runEndedEmitted = true;
+    this._pushRunEvent('exit', Math.floor(this.distance));
+    const base = this._buildStatsPayload();
+    const event_log_hash = hashEventLogSync([...this.runEvents]);
+    emitGameEvent({
+      type: 'run_ended',
+      payload: { ...base, death_cause: cause, event_log_hash },
+    });
+  }
+
   // ── Game Over ────────────────────────────────────────────────
   triggerGameOver() {
     if (this.gameOver) return;
@@ -1529,12 +1546,10 @@ export class GameScene extends Phaser.Scene {
       this._pushRunEvent('end', Math.floor(this.distance));
       const base = this._buildStatsPayload();
       const cause = this.lastDamageCause || 'unknown';
-      const logSnapshot = [...this.runEvents];
-      hashEventLog(logSnapshot).then((event_log_hash) => {
-        emitGameEvent({
-          type: 'run_ended',
-          payload: { ...base, death_cause: cause, event_log_hash },
-        });
+      const event_log_hash = hashEventLogSync([...this.runEvents]);
+      emitGameEvent({
+        type: 'run_ended',
+        payload: { ...base, death_cause: cause, event_log_hash },
       });
     }
     this.time.delayedCall(800, () => {

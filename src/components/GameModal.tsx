@@ -1,19 +1,12 @@
 'use client';
 
-import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { subscribeGameEvents, type RunEndedPayload, type RunStatsPayload } from '@/game/bridge';
+import React, { useState } from 'react';
 import { useVaraWallet, shortenAddress } from '@/lib/vara/walletContext';
-import { VARA_NETWORK_NAME } from '@/lib/vara/config';
+import { VARA_NETWORK_NAME, getSubscanExtrinsicUrl } from '@/lib/vara/config';
 import { AffinityTag, RankBadge } from './CyberUI';
 import { LeaderboardView } from './LeaderboardView';
 import { WalletInfoModal } from './WalletInfoModal';
 import PhaserGame from '@/components/PhaserGame';
-
-type SaveState =
-  | { state: 'idle' }
-  | { state: 'saving'; distance: number }
-  | { state: 'confirmed'; distance: number; txHash: string; playerName: string }
-  | { state: 'failed'; distance: number; error: string; sessionId: string; run: RunEndedPayload };
 
 export function GameModal({
   open = true,
@@ -27,128 +20,15 @@ export function GameModal({
     account,
     signature,
     username,
+    liveStats,
+    saveState,
     connectWallet,
     signOwnershipProof,
-    clearSignature,
-    refreshProfile,
+    retrySave,
   } = useVaraWallet();
 
-  const [liveStats, setLiveStats] = useState<RunStatsPayload | null>(null);
-  const [saveState, setSaveState] = useState<SaveState>({ state: 'idle' });
   const [walletInfoOpen, setWalletInfoOpen] = useState(false);
-  const activeSessionRef = useRef<string | null>(null);
   const walletConnected = status === 'connected' && Boolean(account);
-
-  const accountRef = useRef(account);
-  const signatureRef = useRef(signature);
-  useEffect(() => {
-    accountRef.current = account;
-    signatureRef.current = signature;
-  }, [account, signature]);
-
-  const submitEndedRun = useCallback(
-    async (sessionId: string, run: RunEndedPayload) => {
-      const acc = accountRef.current;
-      const sig = signatureRef.current;
-      if (!acc || !sig) {
-        setSaveState({
-          state: 'failed',
-          distance: run.distance_m,
-          error: 'Wallet or signature missing — connect wallet & sign ownership proof, then click Retry.',
-          sessionId,
-          run,
-        });
-        return;
-      }
-
-      setSaveState({ state: 'saving', distance: run.distance_m });
-      try {
-        const res = await fetch('/api/run/submit', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            session_id: sessionId,
-            player_address: acc.address,
-            signature: sig,
-            ...run,
-          }),
-        });
-        const data = await res.json();
-        if (!res.ok) {
-          if (res.status === 401) {
-            clearSignature();
-          }
-          throw new Error(data?.error || 'Submission failed');
-        }
-        setSaveState({
-          state: 'confirmed',
-          distance: run.distance_m,
-          txHash: data.tx_hash || data.block_hash || 'confirmed',
-          playerName: data.player_name || username || 'REGISTERED',
-        });
-        refreshProfile();
-      } catch (err) {
-        setSaveState({
-          state: 'failed',
-          distance: run.distance_m,
-          error: err instanceof Error ? err.message : 'Network error',
-          sessionId,
-          run,
-        });
-      }
-    },
-    [username, refreshProfile, clearSignature],
-  );
-
-  useEffect(() => {
-    const unsub = subscribeGameEvents(async (ev) => {
-      if (ev.type === 'run_started') {
-        setSaveState({ state: 'idle' });
-        activeSessionRef.current = null;
-        const acc = accountRef.current;
-        if (!acc) return;
-        try {
-          const res = await fetch('/api/run/start', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              player_address: acc.address,
-              affinity: ev.payload.affinity,
-            }),
-          });
-          const data = await res.json();
-          if (res.ok && data.session_id) {
-            activeSessionRef.current = data.session_id;
-          }
-        } catch {
-          // Will surface retryable note on run end
-        }
-      } else if (ev.type === 'run_stats') {
-        setLiveStats(ev.payload);
-      } else if (ev.type === 'run_ended') {
-        setLiveStats(ev.payload);
-        const acc = accountRef.current;
-        const sig = signatureRef.current;
-        if (!acc || !sig) {
-          setSaveState({ state: 'idle' });
-          return;
-        }
-        const sessId = activeSessionRef.current;
-        if (!sessId) {
-          setSaveState({
-            state: 'failed',
-            distance: ev.payload.distance_m,
-            error: 'Missing run session token (start a new run after connecting wallet).',
-            sessionId: '',
-            run: ev.payload,
-          });
-          return;
-        }
-        await submitEndedRun(sessId, ev.payload);
-      }
-    });
-    return unsub;
-  }, [submitEndedRun]);
 
   return (
     <div
@@ -262,7 +142,7 @@ export function GameModal({
 
           {saveState.state === 'saving' && (
             <div className="border-2 border-[#3DE8E0] bg-[#0E0C2B] px-4 py-2 text-xs font-bold text-[#3DE8E0] uppercase">
-              SAVING {saveState.distance}m RUN TO {VARA_NETWORK_NAME}...
+              SAVING {saveState.distance}m RUN TO {VARA_NETWORK_NAME}... (LOGS IN BACKGROUND IF YOU EXIT)
             </div>
           )}
           {saveState.state === 'confirmed' && (
@@ -270,7 +150,18 @@ export function GameModal({
               <span className="font-bold text-[#00ff88]">
                 ✓ RUN CONFIRMED ON VARA ({saveState.distance}m · {saveState.playerName})
               </span>
-              <span className="text-[#AAA7CE]">TX: {shortenAddress(saveState.txHash, 10, 8)}</span>
+              {saveState.txHash.startsWith('0x') ? (
+                <a
+                  href={getSubscanExtrinsicUrl(saveState.txHash)}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="border border-[#3DE8E0] bg-[#0E0C2B] px-2.5 py-0.5 font-mono text-[11px] font-bold text-[#3DE8E0] hover:bg-[#3DE8E0] hover:text-[#0E0C2B]"
+                >
+                  SUBSCAN TX: {shortenAddress(saveState.txHash, 8, 6)} ↗
+                </a>
+              ) : (
+                <span className="text-[#AAA7CE]">TX: {shortenAddress(saveState.txHash, 10, 8)}</span>
+              )}
             </div>
           )}
           {saveState.state === 'failed' && (
@@ -281,8 +172,8 @@ export function GameModal({
               </div>
               {saveState.sessionId && (
                 <button
-                  onClick={() => submitEndedRun(saveState.sessionId, saveState.run)}
-                  className="border border-[#FFD166] bg-[#2d2204] px-3 py-1 font-bold text-[#FFD166] hover:bg-[#463608]"
+                  onClick={retrySave}
+                  className="border border-[#FFD166] bg-[#2d2204] px-3 py-1 font-bold text-[#FFD166] hover:bg-[#463608] cursor-pointer"
                 >
                   RETRY SAVE
                 </button>

@@ -129,6 +129,14 @@ export async function mountAetherBladeGame(container: HTMLElement): Promise<Moun
       window.removeEventListener('resize', resizeGame);
       observer.disconnect();
       try {
+        const gameScene = game.scene?.getScene('Game') as
+          | { _emitExitRunIfNeeded?: (cause: string) => void }
+          | null;
+        gameScene?._emitExitRunIfNeeded?.('player_exit');
+      } catch {
+        // ignore exit emit error
+      }
+      try {
         SoundEngine.destroy();
       } catch {
         // ignore audio cleanup error

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { consumeRunSession, unconsumeRunSession } from '@/lib/server/sessionStore';
 import { validateRunData, verifyWalletOwnership, type SubmittedRunPayload } from '@/lib/server/validation';
 import { submitRunAsOperator } from '@/lib/server/operatorQueue';
+import { recordRunTx } from '@/lib/server/runTxStore';
 
 export async function POST(req: NextRequest) {
   let consumedSessionId: string | null = null;
@@ -38,6 +39,7 @@ export async function POST(req: NextRequest) {
 
     // 4. Submit queued on-chain transaction via server operator key
     const result = await submitRunAsOperator(payload);
+    recordRunTx(payload.player_address, payload.session_id, result.txHash, result.blockHash);
     return NextResponse.json({
       ok: true,
       session_id: payload.session_id,

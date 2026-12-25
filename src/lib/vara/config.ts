@@ -7,6 +7,18 @@ export const VARA_NETWORK_NAME = VARA_WS.includes('testnet')
   ? 'Vara Testnet'
   : 'Vara Mainnet';
 
+export const SUBSCAN_BASE = VARA_WS.includes('testnet')
+  ? 'https://vara-testnet.subscan.io'
+  : 'https://vara.subscan.io';
+
+export function getSubscanExtrinsicUrl(txHash: string): string {
+  return `${SUBSCAN_BASE}/extrinsic/${txHash}`;
+}
+
+export function getSubscanAccountUrl(address: string): string {
+  return `${SUBSCAN_BASE}/account/${address}`;
+}
+
 export const PROGRAM_ID =
   (process.env.NEXT_PUBLIC_PROGRAM_ID || '') as `0x${string}`;
 

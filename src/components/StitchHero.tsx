@@ -2,9 +2,15 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { VARA_NETWORK_NAME, isProgramConfigured, shortenAddress } from '@/lib/vara/config';
+import {
+  VARA_NETWORK_NAME,
+  getSubscanAccountUrl,
+  getSubscanExtrinsicUrl,
+  isProgramConfigured,
+  shortenAddress,
+} from '@/lib/vara/config';
 import { useVaraWallet } from '@/lib/vara/walletContext';
-import type { LeaderboardEntryDTO } from '@/lib/vara/types';
+import type { LeaderboardEntryDTO, RunRecordDTO } from '@/lib/vara/types';
 import { HowToPlayModal } from './HowToPlayModal';
 import { WalletInfoModal } from './WalletInfoModal';
 import { GameModal } from './GameModal';
@@ -24,17 +30,22 @@ export function StitchHero({ initialGameOpen = false }: { initialGameOpen?: bool
     profile,
     username,
     signature,
+    saveState,
+    runTxMap,
     connectWallet,
     signOwnershipProof,
     refreshProfile,
   } = useVaraWallet();
 
   const [lbOpen, setLbOpen] = useState(false);
+  const [lbTab, setLbTab] = useState<'top' | 'myRuns'>('top');
   const [howToOpen, setHowToOpen] = useState(false);
   const [walletInfoOpen, setWalletInfoOpen] = useState(false);
   const [gameOpen, setGameOpen] = useState(initialGameOpen);
   const [entries, setEntries] = useState<LeaderboardEntryDTO[]>([]);
+  const [myRuns, setMyRuns] = useState<RunRecordDTO[]>([]);
   const [loadingLb, setLoadingLb] = useState(false);
+  const [loadingMyRuns, setLoadingMyRuns] = useState(false);
 
   const loadLeaderboard = useCallback(async () => {
     if (!isProgramConfigured()) return;
@@ -56,12 +67,47 @@ export function StitchHero({ initialGameOpen = false }: { initialGameOpen?: bool
     }
   }, []);
 
+  const loadMyRuns = useCallback(async () => {
+    if (!account?.address || !isProgramConfigured()) {
+      setMyRuns([]);
+      return;
+    }
+    setLoadingMyRuns(true);
+    try {
+      const [runsRes, txRes] = await Promise.all([
+        import('@/lib/vara/client').then((m) => m.fetchPlayerRuns(account.address, 0, 20)),
+        fetch(`/api/player/runs?player_address=${encodeURIComponent(account.address)}`)
+          .then((r) => (r.ok ? r.json() : { txBySession: {} }))
+          .catch(() => ({ txBySession: {} })),
+      ]);
+      const serverTxMap: Record<string, { tx_hash: string; block_hash: string }> =
+        txRes?.txBySession || {};
+      setMyRuns(
+        runsRes.runs.map((run) => {
+          const serverTx = serverTxMap[run.session_id];
+          return {
+            ...run,
+            tx_hash: serverTx?.tx_hash,
+            block_hash: serverTx?.block_hash,
+          };
+        }),
+      );
+    } catch {
+      // Keep UI responsive
+    } finally {
+      setLoadingMyRuns(false);
+    }
+  }, [account?.address]);
+
   useEffect(() => {
     if (lbOpen) {
       loadLeaderboard();
       refreshProfile();
+      if (lbTab === 'myRuns') {
+        loadMyRuns();
+      }
     }
-  }, [lbOpen, loadLeaderboard, refreshProfile]);
+  }, [lbOpen, lbTab, loadLeaderboard, loadMyRuns, refreshProfile, saveState.state]);
 
   const myIndex = account
     ? entries.findIndex(
@@ -223,17 +269,35 @@ export function StitchHero({ initialGameOpen = false }: { initialGameOpen?: bool
                 </h2>
               </div>
 
-              <button
-                type="button"
-                aria-label="Close leaderboard"
-                onClick={() => setLbOpen(false)}
-                className="flex h-9 w-9 items-center justify-center border-2 border-[#2E2D4D] bg-[#24205C] text-sm font-bold text-[#F2F0FF] hover:border-[#3DE8E0] hover:text-[#3DE8E0] cursor-pointer"
-              >
-                ✕
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setLbTab(lbTab === 'myRuns' ? 'top' : 'myRuns')}
+                  className={`border-2 px-3 py-1.5 font-label text-xs font-bold uppercase tracking-wider cursor-pointer transition-colors ${
+                    lbTab === 'myRuns'
+                      ? 'border-[#3DE8E0] bg-[#3DE8E0] text-[#0E0C2B]'
+                      : 'border-[#9B2FE0] bg-[#24205C] text-[#F2F0FF] hover:border-[#3DE8E0] hover:text-[#3DE8E0]'
+                  }`}
+                >
+                  {lbTab === 'myRuns' ? 'TOP 10' : 'MY RUNS'}
+                </button>
+                <button
+                  type="button"
+                  aria-label="Close leaderboard"
+                  onClick={() => setLbOpen(false)}
+                  className="flex h-9 w-9 items-center justify-center border-2 border-[#2E2D4D] bg-[#24205C] text-sm font-bold text-[#F2F0FF] hover:border-[#3DE8E0] hover:text-[#3DE8E0] cursor-pointer"
+                >
+                  ✕
+                </button>
+              </div>
             </header>
 
             <div className="flex flex-col gap-4">
+              {saveState.state === 'saving' && (
+                <div className="border-2 border-[#3DE8E0] bg-[#0E0C2B] px-3 py-2 font-label text-[11px] font-bold text-[#3DE8E0] uppercase">
+                  LOGGING {saveState.distance}m RUN ON-CHAIN IN BACKGROUND...
+                </div>
+              )}
               <div className="glow-cyan-soft flex flex-wrap items-center justify-between gap-3 border-2 border-[#3DE8E0] bg-[#24205C] px-4 py-2.5">
                 <div className="flex items-center gap-3">
                   <span className="border border-[#3DE8E0] bg-[#0E0C2B] px-2 py-0.5 font-label text-[11px] uppercase tracking-wider text-[#3DE8E0]">
@@ -254,73 +318,148 @@ export function StitchHero({ initialGameOpen = false }: { initialGameOpen?: bool
                 </div>
               </div>
 
-              <div className="w-full overflow-x-auto border-2 border-[#2E2D4D] bg-[#0E0C2B]">
-                <table className="w-full border-collapse text-left">
-                  <thead>
-                    <tr className="border-b-2 border-[#2E2D4D] bg-[#24205C]">
-                      <th className="px-3 py-2 font-label text-[11px] uppercase tracking-wider text-[#AAA7CE]">Rank</th>
-                      <th className="px-3 py-2 font-label text-[11px] uppercase tracking-wider text-[#AAA7CE]">Player</th>
-                      <th className="px-3 py-2 text-center font-label text-[11px] uppercase tracking-wider text-[#AAA7CE]">Affinity</th>
-                      <th className="px-3 py-2 text-right font-label text-[11px] uppercase tracking-wider text-[#AAA7CE]">Wave</th>
-                      <th className="px-3 py-2 text-right font-label text-[11px] uppercase tracking-wider text-[#AAA7CE]">Distance</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[#2E2D4D]">
-                    {!isProgramConfigured() ? (
-                      <tr>
-                        <td colSpan={5} className="px-4 py-6 text-center font-body text-xs text-[#AAA7CE]">
-                          Deploy contract &amp; set <code className="text-[#3DE8E0]">NEXT_PUBLIC_PROGRAM_ID</code> to display live {VARA_NETWORK_NAME} rankings.
-                        </td>
-                      </tr>
-                    ) : loadingLb ? (
-                      <tr>
-                        <td colSpan={5} className="px-4 py-6 text-center font-label text-xs text-[#3DE8E0] uppercase">
-                          QUERYING {VARA_NETWORK_NAME}...
-                        </td>
-                      </tr>
-                    ) : entries.length === 0 ? (
-                      <tr>
-                        <td colSpan={5} className="px-4 py-6 text-center font-body text-xs text-[#AAA7CE]">
-                          No runs logged on-chain yet. Click LAUNCH GAME to claim #1!
-                        </td>
-                      </tr>
-                    ) : (
-                      entries.slice(0, 10).map((row, idx) => {
-                        const rankColor =
-                          idx === 0
-                            ? 'text-[#FFD166]'
-                            : idx === 1
-                              ? 'text-[#C8D0E0]'
-                              : idx === 2
-                                ? 'text-[#E08E55]'
-                                : 'text-[#AAA7CE]';
-                        return (
-                          <tr
-                            key={`${row.player}-${row.seq}`}
-                            className={idx < 3 ? 'bg-[#24205C]/50' : idx % 2 === 1 ? 'bg-[#1A1745]/40' : ''}
-                          >
-                            <td className={`px-3 py-2 font-mono text-sm font-bold tabular-nums ${rankColor}`}>
-                              #{idx + 1}
-                            </td>
-                            <td className={`px-3 py-2 font-body text-sm font-semibold ${idx < 3 ? rankColor : 'text-[#F2F0FF]'}`}>
-                              {row.name}
-                            </td>
-                            <td className="px-3 py-2 text-center text-base">
-                              <AffinityGlyph affinity={row.affinity} />
-                            </td>
-                            <td className="px-3 py-2 text-right font-mono text-sm text-[#F2F0FF] tabular-nums">
-                              {row.wave}
-                            </td>
-                            <td className={`px-3 py-2 text-right font-mono text-sm font-bold tabular-nums ${idx < 3 ? rankColor : 'text-[#F2F0FF]'}`}>
-                              {row.distance_m.toLocaleString()}m
+              {lbTab === 'myRuns' ? (
+                <div className="max-h-[320px] w-full overflow-auto border-2 border-[#2E2D4D] bg-[#0E0C2B]">
+                  {!account ? (
+                    <div className="px-4 py-6 text-center space-y-3">
+                      <p className="font-body text-xs text-[#AAA7CE]">
+                        Connect your Vara wallet to view your logged runs and Subscan links.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={connectWallet}
+                        className="pixel-notch-sm border-2 border-[#3DE8E0] bg-[#1A1745] px-4 py-1.5 font-label text-xs font-bold text-[#3DE8E0] hover:bg-[#3DE8E0] hover:text-[#0E0C2B] cursor-pointer"
+                      >
+                        CONNECT WALLET
+                      </button>
+                    </div>
+                  ) : (
+                    <table className="w-full border-collapse text-left">
+                      <thead>
+                        <tr className="border-b-2 border-[#2E2D4D] bg-[#24205C]">
+                          <th className="px-3 py-2 font-label text-[11px] uppercase tracking-wider text-[#AAA7CE]">#</th>
+                          <th className="px-3 py-2 text-center font-label text-[11px] uppercase tracking-wider text-[#AAA7CE]">Affinity</th>
+                          <th className="px-3 py-2 text-right font-label text-[11px] uppercase tracking-wider text-[#AAA7CE]">Wave</th>
+                          <th className="px-3 py-2 text-right font-label text-[11px] uppercase tracking-wider text-[#AAA7CE]">Distance</th>
+                          <th className="px-3 py-2 text-right font-label text-[11px] uppercase tracking-wider text-[#AAA7CE]">Subscan</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[#2E2D4D]">
+                        {loadingMyRuns ? (
+                          <tr>
+                            <td colSpan={5} className="px-4 py-6 text-center font-label text-xs text-[#3DE8E0]">
+                              LOADING YOUR RUNS...
                             </td>
                           </tr>
-                        );
-                      })
-                    )}
-                  </tbody>
-                </table>
-              </div>
+                        ) : myRuns.length === 0 ? (
+                          <tr>
+                            <td colSpan={5} className="px-4 py-6 text-center font-body text-xs text-[#AAA7CE]">
+                              No on-chain runs yet for this wallet.
+                            </td>
+                          </tr>
+                        ) : (
+                          myRuns.map((run, idx) => {
+                            const txHash = run.tx_hash || runTxMap[run.session_id]?.tx_hash;
+                            const txUrl = txHash
+                              ? getSubscanExtrinsicUrl(txHash)
+                              : getSubscanAccountUrl(account.address);
+                            return (
+                              <tr key={`${run.session_id}-${run.seq}`} className={idx % 2 === 1 ? 'bg-[#1A1745]/40' : ''}>
+                                <td className="px-3 py-2 font-mono text-xs font-bold text-[#3DE8E0]">{idx + 1}</td>
+                                <td className="px-3 py-2 text-center text-base">
+                                  <AffinityGlyph affinity={run.affinity} />
+                                </td>
+                                <td className="px-3 py-2 text-right font-mono text-xs text-[#F2F0FF]">W{run.wave}</td>
+                                <td className="px-3 py-2 text-right font-mono text-xs font-bold text-[#3DE8E0]">
+                                  {run.distance_m.toLocaleString()}m
+                                </td>
+                                <td className="px-3 py-2 text-right">
+                                  <a
+                                    href={txUrl}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="inline-block border border-[#3DE8E0] bg-[#1A1745] px-2 py-0.5 font-mono text-[11px] font-bold text-[#3DE8E0] hover:bg-[#3DE8E0] hover:text-[#0E0C2B]"
+                                  >
+                                    {txHash ? `TX ${shortenAddress(txHash, 5, 4)} ↗` : 'SUBSCAN ↗'}
+                                  </a>
+                                </td>
+                              </tr>
+                            );
+                          })
+                        )}
+                      </tbody>
+                    </table>
+                  )}
+                </div>
+              ) : (
+                <div className="w-full overflow-x-auto border-2 border-[#2E2D4D] bg-[#0E0C2B]">
+                  <table className="w-full border-collapse text-left">
+                    <thead>
+                      <tr className="border-b-2 border-[#2E2D4D] bg-[#24205C]">
+                        <th className="px-3 py-2 font-label text-[11px] uppercase tracking-wider text-[#AAA7CE]">Rank</th>
+                        <th className="px-3 py-2 font-label text-[11px] uppercase tracking-wider text-[#AAA7CE]">Player</th>
+                        <th className="px-3 py-2 text-center font-label text-[11px] uppercase tracking-wider text-[#AAA7CE]">Affinity</th>
+                        <th className="px-3 py-2 text-right font-label text-[11px] uppercase tracking-wider text-[#AAA7CE]">Wave</th>
+                        <th className="px-3 py-2 text-right font-label text-[11px] uppercase tracking-wider text-[#AAA7CE]">Distance</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#2E2D4D]">
+                      {!isProgramConfigured() ? (
+                        <tr>
+                          <td colSpan={5} className="px-4 py-6 text-center font-body text-xs text-[#AAA7CE]">
+                            Deploy contract &amp; set <code className="text-[#3DE8E0]">NEXT_PUBLIC_PROGRAM_ID</code> to display live {VARA_NETWORK_NAME} rankings.
+                          </td>
+                        </tr>
+                      ) : loadingLb ? (
+                        <tr>
+                          <td colSpan={5} className="px-4 py-6 text-center font-label text-xs text-[#3DE8E0] uppercase">
+                            QUERYING {VARA_NETWORK_NAME}...
+                          </td>
+                        </tr>
+                      ) : entries.length === 0 ? (
+                        <tr>
+                          <td colSpan={5} className="px-4 py-6 text-center font-body text-xs text-[#AAA7CE]">
+                            No runs logged on-chain yet. Click LAUNCH GAME to claim #1!
+                          </td>
+                        </tr>
+                      ) : (
+                        entries.slice(0, 10).map((row, idx) => {
+                          const rankColor =
+                            idx === 0
+                              ? 'text-[#FFD166]'
+                              : idx === 1
+                                ? 'text-[#C8D0E0]'
+                                : idx === 2
+                                  ? 'text-[#E08E55]'
+                                  : 'text-[#AAA7CE]';
+                          return (
+                            <tr
+                              key={`${row.player}-${row.seq}`}
+                              className={idx < 3 ? 'bg-[#24205C]/50' : idx % 2 === 1 ? 'bg-[#1A1745]/40' : ''}
+                            >
+                              <td className={`px-3 py-2 font-mono text-sm font-bold tabular-nums ${rankColor}`}>
+                                #{idx + 1}
+                              </td>
+                              <td className={`px-3 py-2 font-body text-sm font-semibold ${idx < 3 ? rankColor : 'text-[#F2F0FF]'}`}>
+                                {row.name}
+                              </td>
+                              <td className="px-3 py-2 text-center text-base">
+                                <AffinityGlyph affinity={row.affinity} />
+                              </td>
+                              <td className="px-3 py-2 text-right font-mono text-sm text-[#F2F0FF] tabular-nums">
+                                {row.wave}
+                              </td>
+                              <td className={`px-3 py-2 text-right font-mono text-sm font-bold tabular-nums ${idx < 3 ? rankColor : 'text-[#F2F0FF]'}`}>
+                                {row.distance_m.toLocaleString()}m
+                              </td>
+                            </tr>
+                          );
+                        })
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              )}
 
               <div className="flex items-center justify-between pt-1">
                 <button

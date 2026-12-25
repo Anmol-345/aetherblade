@@ -153,7 +153,9 @@ export function validateRunData(
   if (!Number.isInteger(run.max_kick_combo) || run.max_kick_combo < 0 || run.max_kick_combo > 3) {
     return { ok: false, reason: 'Invalid max_kick_combo' };
   }
-  if (!Number.isInteger(run.damage_taken) || run.damage_taken < 3 || run.damage_taken > 12) {
+  const isManualExit = run.death_cause === 'player_exit';
+  const minDamage = isManualExit ? 0 : 3;
+  if (!Number.isInteger(run.damage_taken) || run.damage_taken < minDamage || run.damage_taken > 12) {
     return { ok: false, reason: 'Invalid damage_taken on death' };
   }
   if (!run.death_cause || run.death_cause.length > 48) {

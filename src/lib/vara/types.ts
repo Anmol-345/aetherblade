@@ -32,6 +32,8 @@ export interface RunRecordDTO {
   event_log_hash: string;
   submitted_at: number;
   seq: number;
+  tx_hash?: string;
+  block_hash?: string;
 }
 
 export interface PlayerProfileDTO {
