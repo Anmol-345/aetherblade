@@ -1,4 +1,10 @@
+import type { Metadata } from 'next';
 import { HowToPlayContent } from '@/components/HowToPlayModal';
+
+export const metadata: Metadata = {
+  title: 'How To Play',
+  description: 'Controls, affinities, 3-hit kick combos, and fusion spells for Aether Blade.',
+};
 
 export default function HowToPlayPage() {
   return (

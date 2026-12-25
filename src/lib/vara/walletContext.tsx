@@ -262,6 +262,16 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
   }, [account, signature]);
 
   const effectiveUsername = profile?.name || assignedUsername;
+  const isConnected = status === 'connected' && Boolean(account);
+
+  useEffect(() => {
+    const w = window as unknown as {
+      __AETHER_REQUIRE_WALLET?: boolean;
+      __AETHER_WALLET_CONNECTED?: boolean;
+    };
+    w.__AETHER_REQUIRE_WALLET = true;
+    w.__AETHER_WALLET_CONNECTED = isConnected;
+  }, [isConnected]);
 
   return (
     <WalletContext.Provider

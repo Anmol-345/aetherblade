@@ -161,6 +161,14 @@ export class AffinityPickScene extends Phaser.Scene {
 
   selectAffinity(affinity) {
     if (this._selected) return;
+    if (
+      typeof window !== 'undefined' &&
+      window.__AETHER_REQUIRE_WALLET &&
+      !window.__AETHER_WALLET_CONNECTED
+    ) {
+      SoundEngine.sfx('hurt');
+      return;
+    }
     this._selected = true;
     SoundEngine.sfx('powerup');
     SoundEngine.stopMusic();

@@ -1,45 +1,98 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
+import { headers } from 'next/headers';
 import './globals.css';
 import { WalletProvider } from '@/lib/vara/walletContext';
 import { Navbar } from '@/components/Navbar';
 
-const siteUrl =
-  process.env.NEXT_PUBLIC_SITE_URL ||
-  (process.env.VERCEL_PROJECT_PRODUCTION_URL
-    ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
-    : process.env.VERCEL_URL
-      ? `https://${process.env.VERCEL_URL}`
-      : 'http://localhost:3000');
+const APP_TITLE = 'AETHER BLADE — Cyberpunk Elemental Action-Platformer on Vara';
+const APP_DESC =
+  'Choose your affinity, slash through four neon zones, and carve your name into the on-chain leaderboard on Vara Network.';
 
-export const metadata: Metadata = {
-  metadataBase: new URL(siteUrl),
-  title: 'AETHER BLADE — Cyberpunk Elemental Action-Platformer on Vara',
-  description:
-    'Endless cyberpunk elemental sword & kick-combo action-platformer with on-chain run logging and leaderboards on Vara Network.',
-  openGraph: {
-    title: 'AETHER BLADE — Cyberpunk Elemental Action-Platformer on Vara',
-    description:
-      'Choose your affinity, slash through four neon zones, and carve your name into the on-chain leaderboard on Vara Network.',
-    type: 'website',
-    siteName: 'AETHER BLADE',
-    images: [
-      {
-        url: '/opengraph.png',
-        width: 800,
-        height: 800,
-        type: 'image/png',
-        alt: 'AETHER BLADE — Cyberpunk Elemental Action-Platformer on Vara',
-      },
-    ],
-  },
-  twitter: {
-    card: 'summary_large_image',
-    title: 'AETHER BLADE — Cyberpunk Elemental Action-Platformer on Vara',
-    description:
-      'Choose your affinity, slash through four neon zones, and carve your name into the on-chain leaderboard on Vara Network.',
-    images: ['/opengraph.png'],
-  },
+async function resolveSiteOrigin(): Promise<string> {
+  const configured = process.env.NEXT_PUBLIC_SITE_URL?.trim().replace(/\/+$/, '');
+  if (configured) return configured;
+
+  try {
+    const h = await headers();
+    const rawHost = (h.get('x-forwarded-host') || h.get('host') || '').split(',')[0]?.trim();
+    if (rawHost) {
+      const forwardedProto = h.get('x-forwarded-proto')?.split(',')[0]?.trim();
+      const proto =
+        forwardedProto ||
+        (rawHost.startsWith('localhost') || rawHost.startsWith('127.0.0.1') ? 'http' : 'https');
+      return `${proto}://${rawHost}`;
+    }
+  } catch {
+    // Fallback when headers() is unavailable outside request context
+  }
+
+  if (process.env.VERCEL_PROJECT_PRODUCTION_URL) {
+    return `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`;
+  }
+  if (process.env.VERCEL_URL) {
+    return `https://${process.env.VERCEL_URL}`;
+  }
+  return 'http://localhost:3000';
+}
+
+export const viewport: Viewport = {
+  themeColor: '#0E0C2B',
+  colorScheme: 'dark',
 };
+
+export async function generateMetadata(): Promise<Metadata> {
+  const origin = await resolveSiteOrigin();
+  const ogImageUrl = `${origin}/opengraph.png`;
+
+  return {
+    metadataBase: new URL(origin),
+    title: {
+      default: APP_TITLE,
+      template: '%s | AETHER BLADE',
+    },
+    description: APP_DESC,
+    applicationName: 'AETHER BLADE',
+    keywords: [
+      'Aether Blade',
+      'Vara Network',
+      'Cyberpunk Platformer',
+      'Web3 Game',
+      'Phaser',
+      'On-Chain Leaderboard',
+    ],
+    alternates: {
+      canonical: '/',
+    },
+    openGraph: {
+      title: APP_TITLE,
+      description: APP_DESC,
+      url: origin,
+      siteName: 'AETHER BLADE',
+      locale: 'en_US',
+      type: 'website',
+      images: [
+        {
+          url: ogImageUrl,
+          secureUrl: ogImageUrl.startsWith('https://') ? ogImageUrl : undefined,
+          width: 512,
+          height: 512,
+          type: 'image/png',
+          alt: APP_TITLE,
+        },
+      ],
+    },
+    twitter: {
+      card: 'summary_large_image',
+      title: APP_TITLE,
+      description: APP_DESC,
+      images: [ogImageUrl],
+    },
+    robots: {
+      index: true,
+      follow: true,
+    },
+  };
+}
 
 export default function RootLayout({
   children,

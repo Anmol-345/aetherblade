@@ -1,5 +1,11 @@
+import type { Metadata } from 'next';
 import { LeaderboardView } from '@/components/LeaderboardView';
 import { VARA_NETWORK_NAME } from '@/lib/vara/config';
+
+export const metadata: Metadata = {
+  title: 'Global Leaderboard',
+  description: 'Top 100 Aether Blade runners ranked on-chain on Vara Network.',
+};
 
 export default function LeaderboardPage() {
   return (

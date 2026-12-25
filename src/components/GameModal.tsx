@@ -37,6 +37,7 @@ export function GameModal({
   const [saveState, setSaveState] = useState<SaveState>({ state: 'idle' });
   const [walletInfoOpen, setWalletInfoOpen] = useState(false);
   const activeSessionRef = useRef<string | null>(null);
+  const walletConnected = status === 'connected' && Boolean(account);
 
   const accountRef = useRef(account);
   const signatureRef = useRef(signature);
@@ -179,6 +180,16 @@ export function GameModal({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            {status === 'no-extension' && (
+              <a
+                href="https://www.subwallet.app/"
+                target="_blank"
+                rel="noreferrer"
+                className="border-2 border-[#FF7A1A] bg-[#2a1204] px-3 py-1 text-xs font-bold text-[#FF7A1A] hover:bg-[#3f1c07]"
+              >
+                INSTALL WALLET
+              </a>
+            )}
             {status === 'disconnected' && (
               <button onClick={connectWallet} className="cyber-btn px-3 py-1 text-xs font-bold">
                 CONNECT WALLET
@@ -208,9 +219,46 @@ export function GameModal({
           </div>
         </header>
 
-        {/* Desktop Phaser Canvas */}
+        {/* Desktop Phaser Canvas (gated until Vara wallet is connected) */}
         <div className="hidden md:block space-y-3">
-          <PhaserGame active={open} />
+          <div className="relative">
+            <PhaserGame active={open && walletConnected} />
+            {!walletConnected && (
+              <div
+                data-testid="wallet-gate"
+                className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-4 border-2 border-[#3DE8E0] bg-[#050712]/95 p-6 text-center backdrop-blur-sm"
+              >
+                <div className="inline-flex items-center gap-2 border border-[#9B2FE0] bg-[#1A1745] px-3 py-1 font-label text-[11px] uppercase tracking-[0.18em] text-[#3DE8E0]">
+                  WALLET REQUIRED TO PLAY
+                </div>
+                <h3 className="font-display text-2xl font-bold uppercase tracking-wide text-[#F2F0FF]">
+                  CONNECT YOUR VARA WALLET
+                </h3>
+                <p className="max-w-md font-body text-sm leading-relaxed text-[#AAA7CE]">
+                  Aether Blade assigns your permanent cyberpunk callsign and records every run on-chain. Connect SubWallet, Talisman, or Polkadot.js to enter the arena.
+                </p>
+                {status === 'no-extension' ? (
+                  <a
+                    href="https://www.subwallet.app/"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="pixel-notch-sm glow-orange border-2 border-[#FF7A1A] bg-[#FF7A1A] px-7 py-3 font-label text-xs font-bold uppercase tracking-wider text-[#0E0C2B] hover:brightness-110"
+                  >
+                    INSTALL SUBWALLET EXTENSION
+                  </a>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={status === 'loading'}
+                    onClick={connectWallet}
+                    className="pixel-notch-sm glow-cyan border-2 border-[#3DE8E0] bg-[#3DE8E0] px-7 py-3 font-label text-xs font-bold uppercase tracking-wider text-[#0E0C2B] transition-transform hover:-translate-y-0.5 disabled:opacity-60 cursor-pointer"
+                  >
+                    {status === 'loading' ? 'CHECKING WALLET...' : 'CONNECT VARA WALLET'}
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
 
           {saveState.state === 'saving' && (
             <div className="border-2 border-[#3DE8E0] bg-[#0E0C2B] px-4 py-2 text-xs font-bold text-[#3DE8E0] uppercase">
